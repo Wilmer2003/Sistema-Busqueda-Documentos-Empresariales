@@ -7,3 +7,6 @@ __pycache__/
 venv/
 node_modules/
 dist/
+# Archivos temporales de pruebas de rendimiento
+carga_rendimiento.ndjson
+rendimiento_*.csv

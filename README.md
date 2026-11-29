@@ -1,311 +1,244 @@
-# Sistema de Búsqueda y Administración de Documentos Empresariales
+Sistema de Búsqueda y Administración de Documentos Empresariales
+Curso: Sistemas de Gestión de Bases de Datos (SGBD) — UPAO
+Grupo: 1 | Proyecto: Trabajo Final NoSQL
+Motor NoSQL: Elasticsearch 8.15.0
+Estado: Sistema implementado y validado en entorno local.
+1. Descripción
+Aplicación web para registrar, indexar, consultar, actualizar, eliminar y analizar documentos empresariales. Integra React, FastAPI y Elasticsearch; utiliza Kibana para administración y Docker Compose para la infraestructura NoSQL.
+- Registro y consulta de documentos, búsquedas textuales y por frases, filtros por categoría, responsable y fecha.
+- Panel de estadísticas por departamento, categoría, tipo, responsable, etiquetas y mes; total y versión promedio.
+- API REST con operaciones CRUD verificadas mediante Swagger.
+- Pruebas de rendimiento con 1.000, 10.000 y 100.000 documentos sintéticos en un índice independiente.
+2. Inicio rápido (Windows / PowerShell)
+2.1. Requisitos
+Herramienta	Referencia
+Git	Instalado y disponible en PATH
+Docker Desktop	Con Docker Compose y motor Linux/WSL2 operativo
+Python	3.12 (entorno probado: 3.12.10)
+Node.js y npm	Node.js 22.13+ de la serie 22 o 24 LTS
+Visual Studio Code	Recomendado
 
-**Curso:** Sistemas de Gestión de Bases de Datos (SGBD)  
-**Grupo:** 1  
-**Proyecto:** Trabajo Final NoSQL  
-**Motor NoSQL:** Elasticsearch  
-**Estado:** En planificación y configuración inicial.
 
----
+Instalar las herramientas desde sus sitios oficiales: Git, Docker Desktop, Python, Node.js y VS Code.
 
-## 1. Descripción del proyecto
+Abrir Docker Desktop y esperar a que el motor esté listo. Verificar en PowerShell:
+git --version
+docker version
+docker compose version
+python --version
+node --version
+npm --version
+Se necesitan los puertos locales 9200, 5601, 8000 y 5173 libres. La primera instalación requiere internet. Se recomienda una ruta sin caracteres especiales, por ejemplo D:\Proyectos.
+2.2. Clonar o actualizar el repositorio
+Primera instalación, desde una carpeta de trabajo:
+git clone https://github.com/Wilmer2003/Sistema-Busqueda-Documentos-Empresariales.git
+cd Sistema-Busqueda-Documentos-Empresariales
+Si ya está clonado, abrir la raíz existente y ejecutar:
+git status
+git switch main
+git pull --ff-only origin main
+Si hay cambios locales o conflictos, resolverlos antes de continuar; no descartar archivos sin revisarlos.
+2.3. Configurar el entorno
+Desde la raíz:
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+Get-Content .env
+Verificar los valores locales (no publicar credenciales):
+ELASTICSEARCH_URL=http://localhost:9200
+ELASTICSEARCH_INDEX=documentos_empresariales
+API_HOST=127.0.0.1
+API_PORT=8000
+CORS_ORIGINS=http://localhost:5173
+Los pasos del backend también establecen estas variables explícitamente en su terminal para evitar depender del directorio desde el que se cargue .env.
+2.4. Terminal 1 — Elasticsearch y Kibana
+Desde la raíz del repositorio:
+docker compose up -d
+docker compose ps
+Esperar a que Elasticsearch esté saludable y Kibana termine de iniciar. Comprobar:
+curl.exe -f http://localhost:9200
+Abrir Kibana en el navegador: http://localhost:5601.
+2.5. Crear el índice (solo si no existe)
+Desde la misma terminal, en la raíz:
+$url = "http://localhost:9200/documentos_empresariales"
+curl.exe -s -o NUL -w "%{http_code}" -I $url
+Si devuelve 404, crear el índice con el mapping del repositorio:
+curl.exe --fail-with-body -X PUT "http://localhost:9200/documentos_empresariales" -H "Content-Type: application/json" --data-binary "@elasticsearch/mappings/documentos_mapping.json"
+Si devuelve 200, el índice ya existe: omitir la creación para conservar los datos. Si devuelve otro código o no responde, revisar Docker y Elasticsearch antes de continuar.
 
-El proyecto consiste en desarrollar un sistema web de búsqueda y administración de documentos empresariales utilizando Elasticsearch como motor NoSQL.
+Verificar desde PowerShell:
+curl.exe "http://localhost:9200/_cat/indices/documentos_empresariales?v"
+curl.exe "http://localhost:9200/documentos_empresariales/_count"
+Una instalación nueva tendrá cero documentos. Los datos locales de otro integrante no se copian al clonar Git. Para la demostración, registrar documentos ficticios desde la interfaz.
+2.6. Terminal 2 — Backend FastAPI
+Abrir otra terminal PowerShell desde la raíz del repositorio:
+cd backend
+if (-not (Test-Path .venv)) { python -m venv .venv }
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-El sistema permitirá registrar, indexar, consultar y analizar documentos de diferentes departamentos de una organización, facilitando la búsqueda de información mediante palabras, frases, filtros y consultas de texto completo.
+$env:ELASTICSEARCH_URL = "http://localhost:9200"
+$env:ELASTICSEARCH_INDEX = "documentos_empresariales"
+$env:API_HOST = "127.0.0.1"
+$env:API_PORT = "8000"
+$env:CORS_ORIGINS = "http://localhost:5173"
 
-El proyecto busca demostrar el diseño, implementación, administración y evaluación de una solución basada en bases de datos NoSQL.
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+Se invoca directamente el Python del entorno virtual para no depender de la política de ejecución de scripts de PowerShell. Mantener esta terminal abierta.
 
-## 2. Integrantes del equipo
+Verificar en el navegador:
+- Salud: http://127.0.0.1:8000/health (HTTP 200; Elasticsearch conectado).
+- Swagger: http://127.0.0.1:8000/docs.
+2.7. Terminal 3 — Frontend React
+Abrir otra terminal PowerShell desde la raíz:
+cd frontend
+npm ci
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+Comprobar que frontend/.env contiene:
+VITE_API_URL=http://127.0.0.1:8000
+Iniciar:
+npm run dev
+Si la ruta de Windows contiene & y npm falla al ejecutar Vite, usar esta alternativa desde frontend/ (validada en el equipo de integración):
+node ".\node_modules\vite\bin\vite.js" --host localhost --strictPort
+Abrir http://localhost:5173 y mantener la terminal abierta. Si se cambia el archivo .env, reiniciar Vite. Usar exactamente el origen configurado en CORS_ORIGINS.
+2.8. Verificar los servicios
+Servicio	Dirección
+Aplicación web	http://localhost:5173
+API / Health	http://127.0.0.1:8000/health
+Swagger UI	http://127.0.0.1:8000/docs
+Elasticsearch	http://localhost:9200
+Kibana	http://localhost:5601
 
-| N.º | Integrante | Responsabilidad |
-|---|---|---|
-| 1 | SILVA LOPEZ, WILMER ZOILO | Coordinación, GitHub e integración |
-| 2 | ALFARO VILLANUEVA, CRISTHIAN ALEJANDRO | Elasticsearch y modelado de datos |
-| 3 | URCIA HUAMANCHUMO, JEFFRI AIMAR | Backend y API REST |
-| 4 | VENEGAS AGUIRRE, JOSE DAVID | Motor de búsqueda y Query DSL |
-| 5 | VERGARA LOPEZ, JUNIOR MANUEL | Frontend e interfaz web |
-| 6 | SALINAS CASTRILLON, SEBASTIAN EMMANUEL | Administración, pruebas y rendimiento |
 
-## 3. Tecnologías
+La aplicación está lista cuando los cuatro servicios funcionan y Health confirma la conexión.
+3. Demostración funcional
+Registrar un documento ficticio desde Nuevo documento. Ejemplo:
+Campo	Valor
+Título	Informe financiero de prueba
+Contenido	Informe de presupuesto, contratos y proveedores del primer trimestre.
+Resumen	Evaluación financiera trimestral.
+Departamento	contabilidad
+Categoría	finanzas
+Responsable	Juan Perez
+Tipo de documento	informe
+Etiquetas	presupuesto, finanzas, trimestre
+Fecha de creación	Seleccionar una fecha de prueba
 
-| Componente | Tecnología |
-|---|---|
-| Motor NoSQL | Elasticsearch |
-| Backend | Python + FastAPI |
-| Frontend | React + Vite |
-| Administración | Kibana |
-| Contenedores | Docker Compose |
-| Comunicación | API REST |
-| Control de versiones | Git + GitHub |
-| Automatización CI | GitHub Actions |
-| Pruebas backend | Pytest |
-| Calidad Python | Ruff |
-| Pruebas frontend | Vitest |
-| Calidad frontend | ESLint |
 
-## 4. Funcionalidades del sistema
+Buscar contratos o primer trimestre, aplicar los filtros correspondientes y abrir Estadísticas. El total debe reflejar los registros existentes. Desde Swagger se pueden probar GET, PUT y DELETE con un documento temporal; no eliminar documentos ajenos.
 
-El proyecto contempla las siguientes funcionalidades establecidas en el documento de asignación:
+En Kibana, abrir Dev Tools y ejecutar:
+GET /documentos_empresariales/_count
+GET /documentos_empresariales/_mapping
+GET /_cat/shards/documentos_empresariales?v
+4. Apagado seguro y reinicio
+1. En las terminales de frontend y backend, presionar Ctrl+C. Si se activó manualmente un entorno virtual, ejecutar deactivate.
+2. Desde la raíz, en la terminal principal:
+docker compose down
+docker compose ps
+docker volume ls
+docker compose down conserva el volumen es_data (su nombre efectivo incluye el prefijo del proyecto Compose). No usar docker compose down -v ni eliminar el volumen, pues se perderían los datos locales. Mantener la misma raíz/nombre de proyecto Compose al reiniciar.
 
-1. Registrar documentos empresariales.
-2. Indexar información de diferentes departamentos.
-3. Realizar búsquedas por palabras y frases.
-4. Aplicar filtros por fecha, categoría y responsable.
-5. Implementar búsquedas de texto completo.
-6. Utilizar agregaciones para generar estadísticas.
-7. Gestionar índices, shards y réplicas.
+Para volver a ejecutar el sistema, abrir Docker Desktop, ejecutar docker compose up -d, verificar el índice y repetir los comandos de inicio del backend y frontend en sus terminales. No es necesario recrear el entorno virtual ni reinstalar dependencias si no cambiaron; después de actualizar el repositorio, revisar los archivos de dependencias y reinstalar cuando corresponda.
+5. Solución de problemas
+Problema	Solución
+Docker no responde	Abrir Docker Desktop y comprobar docker version.
+Elasticsearch o Kibana no inicia	Revisar docker compose ps y docker compose logs --tail=100 elasticsearch kibana.
+Índice inexistente	Ejecutar el paso 2.5.
+Índice ya existente	No recrearlo; verificar mapping y conteo.
+Python o npm no reconocido	Instalar la herramienta y reabrir la terminal.
+npm falla en una ruta con &	Usar la ejecución directa de Vite descrita en 2.7.
+Frontend no conecta con API	Revisar Health, VITE_API_URL, CORS_ORIGINS y reiniciar los servicios tras cambios.
+Puerto ocupado	Identificar el proceso con Get-NetTCPConnection -LocalPort 5173,8000,9200,5601 -State Listen; detener únicamente el proceso propio o ajustar toda la configuración relacionada.
+Datos no aparecen en otra PC	Git no transporta el volumen Docker; registrar datos de demostración en la nueva instalación.
 
-## 5. Arquitectura general
 
-El sistema seguirá las seis capas establecidas en la guía del profesor:
+6. Arquitectura y tecnologías
+Capa	Implementación
+Presentación	React + Vite
+API y comunicación	FastAPI, HTTP y JSON
+Lógica de negocio	Servicios Python y esquemas de datos
+Persistencia NoSQL	Elasticsearch, mapping, Query DSL
+Distribución y disponibilidad	Un nodo, un shard primario y cero réplicas en el entorno local
+Administración y monitoreo	Kibana, Dev Tools y consultas de administración
 
-1. **Presentación:** interfaz web desarrollada con React.
-2. **API y comunicación:** servicios REST mediante FastAPI.
-3. **Lógica de negocio:** procesamiento de las operaciones documentales.
-4. **Persistencia NoSQL:** almacenamiento e indexación mediante Elasticsearch.
-5. **Distribución y disponibilidad:** configuración de shards, réplicas y mecanismos de disponibilidad según el despliegue.
-6. **Administración y monitoreo:** Kibana, índices, seguridad, respaldos y pruebas de rendimiento.
 
-## 6. Estructura del repositorio
+Docker Compose ejecuta Elasticsearch y Kibana 8.15.0; Python/Uvicorn y Node.js/Vite se ejecutan en el anfitrión. Elasticsearch utiliza un volumen persistente y heap de 512 MB en la configuración evaluada.
+Navegador -> React/Vite -> FastAPI -> Elasticsearch
+                                      ^
+                                      |
+                                    Kibana
+Seguridad: configuración académica local, con seguridad de Elasticsearch desactivada. No publicar los puertos de Elasticsearch, Kibana ni la API en internet. Restringir el acceso a una red confiable; para producción se requieren autenticación, autorización y TLS. El estado GREEN de un índice sin réplicas no implica alta disponibilidad.
+7. API REST
+Método	Ruta	Función
+GET	/health	Estado y conectividad
+POST	/api/v1/documentos	Registrar
+GET	/api/v1/documentos/buscar	Buscar y filtrar
+GET	/api/v1/documentos/{doc_id}	Obtener por identificador
+PUT	/api/v1/documentos/{doc_id}	Actualizar
+DELETE	/api/v1/documentos/{doc_id}	Eliminar
+GET	/api/v1/estadisticas	Obtener agregaciones
 
-```text
-sistema-busqueda-documentos-empresariales/
-│
-├── .github/
-│   ├── workflows/
-│   │   └── ci.yml
-│   └── pull_request_template.md
-│
-├── backend/
+
+Consultar Swagger para los parámetros y esquemas vigentes.
+8. Estructura principal del repositorio
+Sistema-Busqueda-Documentos-Empresariales/
+├── .github/              # Automatización y colaboración
+├── backend/              # FastAPI, dependencias y pruebas
 │   ├── app/
-│   │   ├── config/
-│   │   ├── routes/
-│   │   ├── services/
-│   │   ├── models/
-│   │   ├── schemas/
-│   │   └── main.py
 │   ├── tests/
-│   ├── requirements.txt
-│   └── pytest.ini
-│
-├── frontend/
-│
+│   └── requirements.txt
+├── frontend/             # React, Vite y pruebas
 ├── elasticsearch/
 │   ├── mappings/
-│   ├── queries/
-│   └── scripts/
-│
-├── docs/
-│   ├── informe/
-│   ├── diagramas/
-│   └── evidencias/
-│
-├── data/
-│   └── sample_documents/
-│
-├── tests/
-│   ├── integration/
-│   └── performance/
-│
+│   │   └── documentos_mapping.json
+│   └── queries/
+├── docs/                 # Documentación y evidencias
 ├── docker-compose.yml
 ├── .env.example
 ├── .gitignore
 └── README.md
-```
+9. Pruebas y rendimiento
+Se validaron el registro (201), lectura (200), actualización (200), eliminación (204) y consulta posterior del documento eliminado (404), además de búsquedas, filtros y estadísticas.
 
-## 7. Distribución del desarrollo
+Las pruebas de rendimiento se realizaron sobre documentos_rendimiento, independiente de documentos_empresariales, con 20 mediciones por consulta y escenario y tres ejecuciones previas de calentamiento. Se midió took de Elasticsearch, no la latencia del frontend.
+Consulta	1.000 docs	10.000 docs	100.000 docs
+Palabra	1,50 ms	1,10 ms	1,40 ms
+Frase	1,40 ms	1,25 ms	2,40 ms
+Filtro	1,05 ms	0,75 ms	1,20 ms
+Agregación	0,75 ms	0,35 ms	1,05 ms
 
-| Etapa | Actividad | Responsable |
-|---|---|---|
-| 1 | Organización y repositorio | Wilmer |
-| 2 | Configuración de Elasticsearch | Cristhian |
-| 3 | Desarrollo del backend | Jeffri |
-| 4 | Consultas y funcionalidades de búsqueda | Jose David |
-| 5 | Interfaz web | Junior |
-| 6 | Administración y pruebas | Sebastian |
-| 7 | Integración general | Todos, coordinados por Wilmer |
-| 8 | Documentación y presentación | Todos |
 
-## 8. Plan de trabajo
+Los resultados corresponden a datos sintéticos repetitivos, consultas secuenciales y un nodo; no demuestran rendimiento de producción ni escalabilidad distribuida. No es necesario cargar 100.000 documentos para ejecutar la aplicación.
 
-### Etapa 1. Organización y planificación
-- Crear repositorio GitHub.
-- Incorporar a los seis integrantes.
-- Configurar ramas y protección de main.
-- Definir tecnologías.
-- Establecer responsabilidades.
-- Preparar estructura inicial.
+Evidencias: [búsqueda](docs/evidencias/23_evidencia-busqueda.png) · [móvil](docs/evidencias/24_evidencia-movil.png) · [registro](docs/evidencias/25_evidencia-registro.png) · [estadísticas](frontend/evidencia-estadisticas.png).
+10. Integrantes y responsabilidades
+N.º	Integrante	Responsabilidad
+1	SILVA LOPEZ, WILMER ZOILO	Coordinación, GitHub e integración
+2	ALFARO VILLANUEVA, CRISTHIAN ALEJANDRO	Elasticsearch y modelado de datos
+3	URCIA HUAMANCHUMO, JEFFRI AIMAR	Backend y API REST
+4	VENEGAS AGUIRRE, JOSE DAVID	Motor de búsqueda y Query DSL
+5	VERGARA LOPEZ, JUNIOR MANUEL	Frontend e interfaz web
+6	SALINAS CASTRILLON, SEBASTIAN EMMANUEL	Administración, pruebas y rendimiento
 
-### Etapa 2. Configuración del entorno
-- Preparar Docker Compose.
-- Levantar Elasticsearch.
-- Configurar Kibana.
-- Verificar conectividad.
-- Documentar el entorno de desarrollo.
 
-### Etapa 3. Modelado e implementación de datos
-- Diseñar la estructura de documentos JSON.
-- Definir índices y mappings.
-- Establecer campos y tipos de datos.
-- Configurar índices invertidos y analizadores.
-- Definir shards y réplicas.
+La integración general es responsabilidad de todos, coordinada por Wilmer. La documentación y presentación corresponden al equipo completo.
+11. Colaboración e integración continua
+La estrategia del equipo utiliza ramas independientes y Pull Requests hacia main.
+Integrante	Rama de trabajo prevista
+Wilmer	feature/wilmer-integracion
+Cristhian	feature/cristhian-elasticsearch
+Jeffri	feature/jeffri-backend
+Jose David	feature/jose-busquedas
+Junior	feature/junior-frontend
+Sebastian	feature/sebastian-testing
 
-### Etapa 4. Desarrollo del backend
-- Configurar FastAPI.
-- Implementar conexión con Elasticsearch.
-- Crear endpoints REST.
-- Implementar operaciones CRUD.
-- Validar las solicitudes.
 
-### Etapa 5. Desarrollo de búsquedas
-- Implementar búsquedas por palabras.
-- Implementar búsquedas por frases.
-- Desarrollar búsquedas de texto completo.
-- Agregar filtros.
-- Implementar Query DSL y agregaciones.
-
-### Etapa 6. Desarrollo del frontend
-- Construir interfaz web.
-- Implementar registro de documentos.
-- Mostrar resultados.
-- Agregar filtros.
-- Crear panel de estadísticas.
-
-### Etapa 7. Pruebas y evaluación
-- Pruebas funcionales.
-- Pruebas de integración.
-- Pruebas de rendimiento.
-- Medición de latencias.
-- Evaluación de índices, shards y réplicas.
-
-### Etapa 8. Documentación y presentación
-- Completar el informe técnico.
-- Incorporar diagramas.
-- Adjuntar evidencias.
-- Preparar demostración.
-- Revisar los resultados finales.
-
-## 9. Estrategia de Git y GitHub
-
-Se utilizará un flujo de trabajo basado en ramas independientes y Pull Requests.
-
-### Rama principal
-
-`main`
-
-Contendrá únicamente versiones revisadas e integradas del sistema.
-
-### Ramas de trabajo
-
-| Integrante | Rama |
-|---|---|
-| Wilmer | feature/wilmer-integracion |
-| Cristhian | feature/cristhian-elasticsearch |
-| Jeffri | feature/jeffri-backend |
-| Jose David | feature/jose-busquedas |
-| Junior | feature/junior-frontend |
-| Sebastian | feature/sebastian-testing |
-
-### Reglas de colaboración
-
-1. Está prohibido realizar cambios directamente en main.
-2. Cada integrante trabajará en su propia rama.
-3. Antes de comenzar una tarea, deberá actualizar su rama con los cambios de main.
-4. Los cambios deberán guardarse mediante commits descriptivos.
-5. Todo cambio deberá integrarse mediante Pull Request.
-6. Los Pull Requests deberán tener una descripción de los cambios.
-7. Se requiere al menos una aprobación de otro integrante.
-8. Las pruebas automáticas deberán finalizar correctamente.
-9. No se permitirán conflictos pendientes.
-10. El coordinador revisará y gestionará las integraciones.
-
-### Flujo de trabajo
-
-```text
-main
-  |
-  |-- feature/wilmer-integracion
-  |-- feature/cristhian-elasticsearch
-  |-- feature/jeffri-backend
-  |-- feature/jose-busquedas
-  |-- feature/junior-frontend
-  |-- feature/sebastian-testing
-         |
-         v
-    Pull Request
-         |
-         v
-    GitHub Actions
-         |
-         v
-    Revisión y aprobación
-         |
-         v
-    Merge a main
-```
-
-## 10. Integración continua (CI)
-
-Se utilizará GitHub Actions para ejecutar automáticamente las validaciones del proyecto.
-
-### Validaciones del backend
-- Ruff.
-- Pytest.
-- Pruebas de código.
-
-### Validaciones del frontend
-- ESLint.
-- Vitest.
-- Compilación con Vite.
-
-### Reglas de integración
-- Todos los controles obligatorios deben aprobarse.
-- Se requiere revisión de otro integrante.
-- Se deben resolver los comentarios pendientes.
-- No se permitirá integrar cambios con validaciones fallidas.
-
-Posteriormente se incorporarán pruebas de integración contra Elasticsearch y pruebas de rendimiento.
-
-## 11. Normas de trabajo del equipo
-
-- Mantener comunicación sobre los avances.
-- Respetar las responsabilidades asignadas.
-- No modificar módulos de otros integrantes sin coordinación.
-- Evitar subir archivos innecesarios.
-- No subir credenciales ni archivos `.env`.
-- Mantener actualizado el repositorio.
-- Documentar los cambios importantes.
-- Probar las funcionalidades antes de crear un Pull Request.
-
-## 12. Objetivo final
-
-Desarrollar una aplicación web funcional que demuestre el uso de Elasticsearch como motor NoSQL para la búsqueda y administración de documentos empresariales, cumpliendo las funcionalidades y criterios técnicos establecidos por el docente.
-
----
-
-**Grupo 1 – Sistemas de Gestión de Bases de Datos**
-
-## 13. Instalación y ejecución del frontend
-
-**Responsable:** Junior
-
-La interfaz React con Vite permite registrar documentos, buscar por texto, combinar filtros por fecha, categoría y responsable, y abrir el detalle de cada resultado. La vista de Estadísticas muestra los totales y las distribuciones que entrega FastAPI.
-
-1. Instala Node.js LTS con npm. Usa Node.js 22.13 o posterior de la serie 22, o Node.js 24 LTS.
-2. Abre la raíz del repositorio en VS Code y ejecuta estos comandos en una terminal PowerShell.
-
-   ```powershell
-   cd frontend
-   npm ci
-   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-   npm run dev
-   ```
-
-3. Abre [http://localhost:5173](http://localhost:5173) y deja la terminal abierta. El frontend usa FastAPI en `http://127.0.0.1:8000` por defecto. Si la API usa otra dirección, ajusta `VITE_API_URL` en `frontend/.env` y reinicia Vite.
-4. Para probar la búsqueda y el registro, inicia FastAPI y Elasticsearch, y comprueba la conexión en [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health). Los pasos para arrancar los servicios y crear el índice están en la [guía del frontend](frontend/README.md#arranque-de-la-api-y-el-índice).
-5. Registra un documento ficticio desde **Nuevo documento**. Luego búscalo por una palabra de su título y abre el resultado para comprobar su contenido. Abre **Estadísticas** para comprobar que el documento se incluye en el total y en las distribuciones correspondientes.
-
-Para compilar el frontend, ejecuta `npm run build` desde `frontend/`.
-
-[Evidencia de búsqueda](docs/evidencias/23_evidencia-busqueda.png) · [Evidencia móvil](docs/evidencias/24_evidencia-movil.png) · [Evidencia de registro](docs/evidencias/25_evidencia-registro.png) · [Evidencia de estadísticas](frontend/evidencia-estadisticas.png)
+Reglas del equipo:
+- Actualizar la rama de trabajo con los cambios de main antes de comenzar.
+- No realizar cambios directamente en main; utilizar commits descriptivos y Pull Requests.
+- Solicitar al menos una revisión de otro integrante y resolver conflictos y comentarios.
+- Aprobar las validaciones automatizadas antes de integrar cambios.
+- No modificar módulos ajenos sin coordinación ni subir credenciales, archivos .env, entornos virtuales, dependencias o archivos temporales.
+- Documentar y probar los cambios antes de solicitar su integración.
+La estrategia CI utiliza GitHub Actions y contempla Ruff y Pytest para el backend, ESLint, Vitest y compilación Vite para el frontend. Consultar .github/workflows/ci.yml y la pestaña Actions para verificar la configuración y resultados vigentes.
+12. Alcance y trabajo futuro
+El sistema se ejecuta localmente para la demostración académica. No dispone de despliegue público permanente. Como mejoras futuras se contemplan seguridad y control de acceso, extracción de contenido de archivos, respaldos, pruebas concurrentes y evaluación de un clúster con múltiples nodos y réplicas.
+Grupo 1 — Sistemas de Gestión de Bases de Datos | UPAO | 2026
